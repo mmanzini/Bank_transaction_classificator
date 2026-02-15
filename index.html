@@ -1,0 +1,2268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <title>Family Expense Tracker</title>
+    <style>
+        :root {
+            --text-primary: #1a1a1a;
+            --text-secondary: #666666;
+            --text-tertiary: #999999;
+            --border-light: #e5e5e5;
+            --border-medium: #d1d1d1;
+            --bg-subtle: #f8f8f8;
+            --bg-white: #ffffff;
+
+            /* Colors reserved for specific purposes */
+            --confidence-high: #10A37F;
+            --confidence-medium: #F59E0B;
+            --confidence-low: #EF4444;
+            --classification-family: #4A90E2;
+            --classification-personal: #9B59B6;
+            --classification-exclude: #888888;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+            margin: 0;
+            padding: 0;
+            background: var(--bg-white);
+            color: var(--text-primary);
+        }
+
+        .container {
+            max-width: none;
+            margin: 0;
+            width: 100%;
+            min-height: 100vh;
+        }
+
+        header {
+            margin: 0;
+            padding: 32px 40px;
+            background: var(--bg-white);
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        h1 {
+            margin: 0 0 8px 0;
+            color: var(--text-primary);
+            font-size: 28px;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 15px;
+            margin: 0;
+            font-weight: 400;
+        }
+
+        .upload-section {
+            margin: 0;
+            padding: 24px 40px;
+            background: var(--bg-white);
+            border-bottom: 1px solid var(--border-light);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        input[type="file"] {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid var(--border-medium);
+            border-radius: 4px;
+            background: var(--bg-white);
+            cursor: pointer;
+            font-size: 14px;
+            color: var(--text-primary);
+            transition: border-color 0.2s;
+        }
+
+        input[type="file"]:hover {
+            border-color: var(--text-primary);
+            background: var(--bg-subtle);
+        }
+
+        button {
+            padding: 12px 20px;
+            background: var(--text-primary);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background 0.2s;
+            white-space: nowrap;
+        }
+
+        button:hover:not(:disabled) {
+            background: #333333;
+        }
+
+        button:disabled {
+            background: var(--border-medium);
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+            color: var(--text-primary);
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 4px solid var(--border-light);
+            border-top: 4px solid var(--text-primary);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .table-container {
+            background: var(--bg-white);
+            display: none;
+        }
+
+        .table-container.active {
+            display: block;
+        }
+
+        .sticky-totals {
+            position: sticky;
+            top: 0;
+            background: var(--bg-white);
+            color: var(--text-primary);
+            padding: 20px 40px;
+            font-weight: 600;
+            z-index: 99;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 24px;  /* Reduced from 32px to accommodate 4 items */
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        .totals-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .totals-label {
+            font-size: 12px;
+            font-weight: 400;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .totals-value {
+            font-size: 24px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .totals-count {
+            font-size: 11px;
+            font-weight: 400;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        .totals-item-grand .totals-value {
+            font-size: 28px;  /* Larger than default 24px */
+            color: var(--text-primary);
+            font-weight: 700;  /* Bolder than default 600 */
+        }
+
+        .totals-item-grand .totals-label {
+            color: var(--text-primary);  /* Darker than default text-secondary */
+            font-weight: 500;  /* Slightly bolder than default 400 */
+        }
+
+        .merge-checkbox-label {
+            color: var(--text-secondary);
+            font-size: 14px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .merge-checkbox-label input[type="checkbox"] {
+            cursor: pointer;
+        }
+
+        .merge-checkbox-label input[type="checkbox"]:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .merge-checkbox-label.enabled {
+            color: var(--text-primary);
+        }
+
+        .tooltip-icon {
+            font-size: 16px;
+            color: var(--text-tertiary);
+            cursor: help;
+        }
+
+        .scrollable-table {
+            max-height: calc(100vh - 81px); /* CORRECTED - actual totals bar height */
+            overflow-y: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: var(--bg-subtle);
+            color: var(--text-primary);
+            padding: 12px 16px;
+            text-align: left;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            font-weight: 600;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            white-space: nowrap;
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        td {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border-light);
+            font-size: 14px;
+        }
+
+        tr:hover {
+            background: var(--bg-subtle);
+        }
+
+        tr.low-confidence {
+            background: #FFFBF5;
+        }
+
+        tr.low-confidence:hover {
+            background: #FFF5E8;
+        }
+
+        /* ============================================
+           SEGMENTED CONTROL COMPONENT (iOS-style)
+           ============================================ */
+
+        .segmented-control {
+            display: inline-flex;
+            background: var(--bg-subtle);
+            border-radius: 6px;
+            padding: 2px;
+            gap: 0;
+        }
+
+        .segmented-control button {
+            padding: 6px 14px;
+            background: transparent;
+            color: var(--text-primary);
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+            position: relative;
+        }
+
+        .segmented-control button:hover:not(.active):not(:disabled) {
+            background: rgba(0, 0, 0, 0.05);
+        }
+
+        .segmented-control button.active {
+            background: var(--bg-white);
+            color: var(--text-primary);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Color indicators for classification segments */
+        .segmented-control[data-type="classification"] button.active[data-value="family"] {
+            color: var(--classification-family);
+        }
+
+        .segmented-control[data-type="classification"] button.active[data-value="personal"] {
+            color: var(--classification-personal);
+        }
+
+        .segmented-control[data-type="classification"] button.active[data-value="exclude"] {
+            color: var(--classification-exclude);
+        }
+
+        .segmented-control button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .classification-toggle {
+            display: inline-flex;
+        }
+
+        /* Excluded transaction styling */
+        tr.excluded-row {
+            opacity: 0.6;
+            background-color: #f8f8f8;
+        }
+
+        tr.excluded-row:hover {
+            background-color: #f0f0f0;
+            opacity: 0.7;
+        }
+
+        tr.excluded-row.low-confidence:hover {
+            background-color: #f5f5f5;
+        }
+
+        .excluded-row .beneficiary-name {
+            color: var(--text-tertiary);
+            text-decoration: line-through;
+        }
+
+        .excluded-row .amount-negative,
+        .excluded-row .amount-positive {
+            color: #aaa;
+        }
+
+        .excluded-row .transaction-type {
+            color: #aaa;
+        }
+
+        .confidence-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .confidence-bar {
+            flex: 1;
+            height: 6px;
+            background: var(--border-light);
+            border-radius: 3px;
+            overflow: hidden;
+            min-width: 60px;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            background: var(--confidence-high);
+            transition: width 0.3s;
+        }
+
+        .confidence-fill.low {
+            background: var(--confidence-low);
+        }
+
+        .confidence-fill.medium {
+            background: var(--confidence-medium);
+        }
+
+        .confidence-text {
+            font-size: 12px;
+            color: var(--text-secondary);
+            min-width: 36px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Secondary button styling (used by retrain button) */
+        button.secondary {
+            background: var(--text-primary);
+        }
+
+        button.secondary:hover:not(:disabled) {
+            background: #333333;
+        }
+
+        .alert {
+            padding: 15px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .alert.active {
+            display: block;
+        }
+
+        .alert.success {
+            background: #D1FAE5;
+            color: #065F46;
+            border: 1px solid var(--confidence-high);
+        }
+
+        .alert.error {
+            background: #FEE2E2;
+            color: #991B1B;
+            border: 1px solid var(--confidence-low);
+        }
+
+        .amount-negative {
+            color: #991B1B;
+        }
+
+        .amount-positive {
+            color: #065F46;
+        }
+
+        .beneficiary-name {
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        .transaction-type {
+            font-size: 12px;
+            color: var(--text-tertiary);
+            padding: 2px 6px;
+            background: transparent;
+            border: 1px solid var(--border-light);
+            border-radius: 3px;
+            display: inline-block;
+            font-weight: 400;
+        }
+
+        .action-buttons {
+            padding: 16px 40px;
+        }
+
+        /* Month Header Styling */
+        .month-header-row {
+            background: var(--bg-subtle);
+            position: sticky;
+            top: 40px; /* CORRECTED - directly below totals bar padding */
+            z-index: 9;
+            border-top: 1px solid var(--border-light);
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        .month-header-row:hover {
+            background: var(--bg-subtle);
+        }
+
+        .month-header {
+            padding: 14px 16px !important;
+            border-bottom: none !important;
+        }
+
+        .month-header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .month-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: 0;
+        }
+
+        .month-stats {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            flex-wrap: wrap;
+        }
+
+        .month-stat {
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .month-stat-divider {
+            opacity: 0.3;
+            margin: 0 4px;
+            color: var(--text-tertiary);
+        }
+
+        .family-stat {
+            color: var(--classification-family);
+        }
+
+        .personal-stat {
+            color: var(--classification-personal);
+        }
+
+        .month-stat strong {
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        /* Responsive adjustments for month headers */
+        @media (max-width: 768px) {
+            .month-header-content {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .month-title {
+                font-size: 16px;
+            }
+
+            .month-stats {
+                font-size: 12px;
+                gap: 8px;
+            }
+
+            .month-stat-divider {
+                display: none;
+            }
+
+            .month-header-row {
+                top: 65px; /* CORRECTED - mobile totals bar (16px + 16px + ~33px) */
+            }
+
+            .scrollable-table {
+                max-height: calc(100vh - 150px); /* UPDATED - filter section + totals */
+            }
+        }
+
+        /* Filter Controls Styling */
+        .filter-section {
+            padding: 20px 40px;
+            background: var(--bg-white);
+            border-bottom: 1px solid var(--border-light);
+            margin: 0;
+            display: none;
+        }
+
+        .filter-section.active {
+            display: block;
+        }
+
+        .filter-controls {
+            display: flex;
+            gap: 20px;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            justify-content: space-between; /* Push action buttons to right */
+        }
+
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .filter-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .date-inputs {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        input[type="date"] {
+            padding: 8px 12px;
+            border: 1px solid var(--border-medium);
+            border-radius: 4px;
+            font-size: 14px;
+            color: var(--text-primary);
+            background: var(--bg-white);
+            cursor: pointer;
+        }
+
+        input[type="date"]:focus {
+            outline: none;
+            border-color: var(--text-primary);
+        }
+
+        /* Search Input Styling */
+        input[type="text"].search-input {
+            padding: 8px 12px;
+            border: 1px solid var(--border-medium);
+            border-radius: 4px;
+            font-size: 14px;
+            color: var(--text-primary);
+            background: var(--bg-white);
+            width: 240px;
+            transition: border-color 0.2s;
+        }
+
+        input[type="text"].search-input:focus {
+            outline: none;
+            border-color: var(--text-primary);
+        }
+
+        input[type="text"].search-input::placeholder {
+            color: var(--text-tertiary);
+        }
+
+        .filter-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .filter-actions button {
+            padding: 8px 16px;
+            font-size: 14px;
+        }
+
+        .clear-filter-btn {
+            background: var(--text-primary) !important;
+        }
+
+        .clear-filter-btn:hover:not(:disabled) {
+            background: #333333 !important;
+        }
+
+        .active-filters {
+            margin-top: 15px;
+            padding: 12px;
+            background: var(--bg-subtle);
+            border-radius: 4px;
+            font-size: 14px;
+            color: var(--text-secondary);
+            display: none;
+            border-left: 3px solid var(--text-primary);
+        }
+
+        .active-filters.show {
+            display: block;
+        }
+
+        .active-filters strong {
+            color: var(--text-primary);
+        }
+
+        /* Action buttons in filter section (right-aligned) */
+        .action-buttons-group {
+            margin-left: auto; /* Ensure right alignment even with space-between */
+            display: none; /* Hidden initially, shown after upload */
+        }
+
+        .action-buttons-group.active {
+            display: flex;
+        }
+
+        .action-buttons-group .filter-actions {
+            flex-direction: row; /* Keep buttons side-by-side on desktop */
+            gap: 12px;
+        }
+
+        .action-buttons-group .filter-actions button {
+            min-width: 200px;
+            padding: 8px 16px;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+
+        /* Mobile responsive styles for action buttons */
+        @media (max-width: 768px) {
+            .action-buttons-group .filter-actions {
+                flex-direction: column;
+                width: 100%;
+            }
+
+            .action-buttons-group .filter-actions button {
+                width: 100%;
+                min-width: auto;
+            }
+        }
+
+        @media (max-width: 768px) {
+            header {
+                padding: 24px 20px;
+            }
+
+            .upload-section {
+                padding: 20px;
+            }
+
+            .sticky-totals {
+                padding: 16px 20px;
+            }
+
+            .filter-section {
+                padding: 16px 20px;
+            }
+
+            .filter-controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .date-inputs {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .filter-actions {
+                flex-direction: column;
+            }
+
+            .filter-actions button {
+                width: 100%;
+            }
+
+            /* Segmented control stacks on mobile */
+            .segmented-control {
+                flex-direction: column;
+                width: 100%;
+            }
+
+            .segmented-control button {
+                border-radius: 4px;
+            }
+
+            input[type="text"].search-input {
+                width: 100%;
+            }
+        }
+
+        /* Hidden state for header and upload section */
+        .hidden {
+            display: none !important;
+        }
+
+        /* ============================================
+           TRANSACTION DETAIL MODAL STYLES
+           ============================================ */
+
+        /* Modal backdrop - covers entire viewport */
+        .modal-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        /* Modal content container */
+        .modal-content {
+            background: var(--bg-white);
+            border-radius: 8px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+            max-width: 600px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            animation: slideUp 0.3s ease-out;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(30px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        /* Modal header */
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 24px 28px;
+            border-bottom: 1px solid var(--border-light);
+            background: var(--bg-white);
+        }
+
+        .modal-title {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .modal-close-btn {
+            background: none;
+            border: none;
+            font-size: 36px;
+            line-height: 1;
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 0;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            transition: all 0.2s;
+            margin: 0;
+        }
+
+        .modal-close-btn:hover {
+            background: var(--bg-subtle);
+            color: var(--text-primary);
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* Modal body */
+        .modal-body {
+            padding: 28px;
+        }
+
+        /* Detail rows */
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 16px 0;
+            border-bottom: 1px solid #eee;
+            gap: 20px;
+        }
+
+        .detail-row:last-child {
+            border-bottom: none;
+        }
+
+        .detail-row-full {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .detail-row-classification {
+            padding: 20px 0 8px 0;
+        }
+
+        .detail-row-propagate {
+            padding: 20px 0 8px 0;
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .propagate-btn {
+            background: var(--text-primary);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .propagate-btn:hover:not(:disabled) {
+            background: #333333;
+        }
+
+        .propagate-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background: var(--border-medium);
+        }
+
+        .propagate-icon {
+            font-size: 18px;
+            line-height: 1;
+        }
+
+        .similar-count-badge {
+            background: rgba(255, 255, 255, 0.3);
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 700;
+            margin-left: 4px;
+        }
+
+        .propagate-help {
+            margin-top: 8px;
+            font-size: 13px;
+            color: #666;
+            font-style: italic;
+        }
+
+        .detail-label {
+            font-weight: 600;
+            color: var(--text-primary);
+            font-size: 14px;
+            min-width: 140px;
+            flex-shrink: 0;
+        }
+
+        .detail-row-full .detail-label {
+            margin-bottom: 8px;
+        }
+
+        .detail-value {
+            color: var(--text-primary);
+            font-size: 15px;
+            word-break: break-word;
+            flex: 1;
+        }
+
+        .detail-row-full .detail-value {
+            background: var(--bg-subtle);
+            padding: 12px 16px;
+            border-radius: 4px;
+            line-height: 1.5;
+        }
+
+        /* Make transaction rows clickable */
+        tr[data-transaction-index] {
+            cursor: pointer;
+            transition: background-color 0.15s;
+        }
+
+        tr[data-transaction-index]:hover {
+            background: var(--bg-subtle);
+        }
+
+        tr.low-confidence[data-transaction-index]:hover {
+            background: #FFF5E8;
+        }
+
+        /* Month header rows should NOT be clickable */
+        .month-header-row {
+            cursor: default;
+        }
+
+        /* Mobile responsive modal */
+        @media (max-width: 768px) {
+            .modal-backdrop {
+                padding: 10px;
+                align-items: flex-start;
+            }
+
+            .modal-content {
+                max-height: 95vh;
+                margin-top: 20px;
+            }
+
+            .modal-header {
+                padding: 20px;
+            }
+
+            .modal-title {
+                font-size: 20px;
+            }
+
+            .modal-body {
+                padding: 20px;
+            }
+
+            .detail-row {
+                flex-direction: column;
+                align-items: stretch;
+                padding: 12px 0;
+                gap: 8px;
+            }
+
+            .detail-label {
+                min-width: auto;
+                margin-bottom: 4px;
+            }
+
+            .detail-row-classification {
+                padding: 16px 0 4px 0;
+            }
+
+            .detail-row-propagate {
+                padding: 16px 0 4px 0;
+            }
+
+            .propagate-btn {
+                font-size: 14px;
+                padding: 10px 16px;
+            }
+        }
+
+        /* Focus trap for accessibility */
+        .modal-backdrop:focus {
+            outline: none;
+        }
+
+        .modal-content:focus {
+            outline: 2px solid var(--text-primary);
+            outline-offset: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Family Expense Tracker</h1>
+            <p class="subtitle">Upload bank transactions, classify with ML, and export family expenses</p>
+        </header>
+
+        <div class="alert" id="alertBox"></div>
+
+        <div class="upload-section">
+            <input type="file" id="fileInput" accept=".xls,.xlsx">
+
+            <!-- Merge mode checkbox -->
+            <label class="merge-checkbox-label" style="display: flex; align-items: center; gap: 8px; margin: 0;">
+                <input type="checkbox" id="mergeMode" disabled>
+                <span>Merge with existing data</span>
+                <span class="tooltip-icon" title="Add transactions from new file while preserving corrections and removing duplicates">ⓘ</span>
+            </label>
+
+            <button onclick="uploadFile()" id="uploadBtn">Upload & Classify</button>
+        </div>
+
+        <div class="loading" id="loadingIndicator">
+            <div class="spinner"></div>
+            <div>Processing transactions...</div>
+        </div>
+
+        <div class="filter-section" id="filterSection">
+            <div class="filter-controls">
+                <div class="filter-group">
+                    <div class="filter-label">Classification</div>
+                    <div class="segmented-control" data-type="filter" role="radiogroup" aria-label="Classification filter">
+                        <button class="active" data-value="all" role="radio" aria-checked="true" onclick="setClassificationFilter('all')">All</button>
+                        <button data-value="family" role="radio" aria-checked="false" onclick="setClassificationFilter('family')">Family</button>
+                        <button data-value="personal" role="radio" aria-checked="false" onclick="setClassificationFilter('personal')">Personal</button>
+                        <button data-value="exclude" role="radio" aria-checked="false" onclick="setClassificationFilter('exclude')">Exclude</button>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-label">Date Range</div>
+                    <div class="date-inputs">
+                        <input type="date" id="startDate" onchange="applyFilters()">
+                        <span>to</span>
+                        <input type="date" id="endDate" onchange="applyFilters()">
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <label for="searchBeneficiary" class="filter-label">Search Beneficiary</label>
+                    <input type="text"
+                           id="searchBeneficiary"
+                           placeholder="Filter by beneficiary name..."
+                           oninput="debouncedSearchFilter()"
+                           class="search-input"
+                           aria-label="Search transactions by beneficiary name">
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-label">&nbsp;</div>
+                    <div class="filter-actions">
+                        <button onclick="clearFilters()" class="clear-filter-btn">Clear Filters</button>
+                    </div>
+                </div>
+
+                <!-- Action buttons group (right-aligned) -->
+                <div class="filter-group action-buttons-group" id="actionButtonsGroup">
+                    <div class="filter-actions">
+                        <button onclick="exportTransactions()">📥 Export All Transactions (Excel)</button>
+                        <button onclick="retrainModel()" class="secondary" id="retrainBtn">🔄 Retrain Model with Corrections</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="active-filters" id="activeFilters"></div>
+        </div>
+
+        <div class="table-container" id="tableContainer">
+            <div class="sticky-totals">
+                <div class="totals-item">
+                    <div class="totals-label">Personal Total</div>
+                    <div class="totals-value">€<span id="personalTotal">0.00</span></div>
+                    <div class="totals-count"><span id="personalCount">0</span> transactions</div>
+                </div>
+                <div class="totals-item">
+                    <div class="totals-label">Family Total</div>
+                    <div class="totals-value">€<span id="familyTotal">0.00</span></div>
+                    <div class="totals-count"><span id="familyCount">0</span> transactions</div>
+                </div>
+                <div class="totals-item">
+                    <div class="totals-label">Excluded Total</div>
+                    <div class="totals-value">€<span id="excludedTotal">0.00</span></div>
+                    <div class="totals-count"><span id="excludedCount">0</span> transactions</div>
+                </div>
+                <div class="totals-item totals-item-grand">
+                    <div class="totals-label">Grand Total</div>
+                    <div class="totals-value">€<span id="grandTotal">0.00</span></div>
+                    <div class="totals-count"><span id="grandCount">0</span> transactions</div>
+                </div>
+            </div>
+
+            <div class="scrollable-table">
+                <table id="transactionTable">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Amount</th>
+                            <th>Beneficiary</th>
+                            <th>Type</th>
+                            <th>Classification</th>
+                            <th>Confidence</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Transaction Detail Modal -->
+    <div id="transactionModal" class="modal-backdrop" onclick="closeModal(event)" style="display: none;">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2 class="modal-title">Transaction Details</h2>
+                <button class="modal-close-btn" onclick="closeModal()" aria-label="Close modal">×</button>
+            </div>
+
+            <div class="modal-body">
+                <div class="detail-row">
+                    <span class="detail-label">Date</span>
+                    <span class="detail-value" id="modal-date"></span>
+                </div>
+
+                <div class="detail-row">
+                    <span class="detail-label">Amount</span>
+                    <span class="detail-value" id="modal-amount"></span>
+                </div>
+
+                <div class="detail-row">
+                    <span class="detail-label">Beneficiary</span>
+                    <span class="detail-value" id="modal-beneficiary"></span>
+                </div>
+
+                <div class="detail-row">
+                    <span class="detail-label">Transaction Type</span>
+                    <span class="detail-value" id="modal-type"></span>
+                </div>
+
+                <div class="detail-row detail-row-full">
+                    <span class="detail-label">Description</span>
+                    <span class="detail-value" id="modal-description"></span>
+                </div>
+
+                <div class="detail-row">
+                    <span class="detail-label">AI Confidence</span>
+                    <div class="detail-value">
+                        <div class="confidence-indicator">
+                            <div class="confidence-bar">
+                                <div class="confidence-fill" id="modal-confidence-fill"></div>
+                            </div>
+                            <div class="confidence-text" id="modal-confidence-text"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="detail-row detail-row-classification">
+                    <span class="detail-label">Classification</span>
+                    <div class="detail-value">
+                        <div class="classification-toggle" id="modal-classification-toggle">
+                            <!-- Buttons will be dynamically generated -->
+                        </div>
+                    </div>
+                </div>
+
+                <div class="detail-row detail-row-propagate">
+                    <span class="detail-label">Bulk Actions</span>
+                    <div class="detail-value">
+                        <button class="propagate-btn" id="modal-propagate-btn" onclick="propagateClassification()">
+                            <span class="propagate-icon">⚡</span>
+                            Propagate to Similar
+                            <span class="similar-count-badge" id="modal-similar-count">0</span>
+                        </button>
+                        <div class="propagate-help">
+                            Apply this classification to all transactions with the same beneficiary
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://127.0.0.1:8000/api';
+        let transactions = [];
+        let corrections = {};
+        let filters = {
+            classification: 'all',
+            startDate: null,
+            endDate: null,
+            searchTerm: ''
+        };
+
+        /**
+         * Debounce function to limit search filter execution
+         */
+        let searchDebounceTimer = null;
+
+        function debouncedSearchFilter() {
+            clearTimeout(searchDebounceTimer);
+            searchDebounceTimer = setTimeout(() => {
+                applySearchFilter();
+            }, 300);
+        }
+
+        /**
+         * Apply search filter when user types in search input
+         */
+        function applySearchFilter() {
+            const searchInput = document.getElementById('searchBeneficiary');
+            filters.searchTerm = searchInput.value.trim();
+
+            renderTable();
+            updateTotals();
+            updateActiveFiltersDisplay();
+        }
+
+        function showAlert(message, type) {
+            const alertBox = document.getElementById('alertBox');
+            alertBox.textContent = message;
+            alertBox.className = `alert ${type} active`;
+            setTimeout(() => {
+                alertBox.className = 'alert';
+            }, 5000);
+        }
+
+        async function uploadFile() {
+            const fileInput = document.getElementById('fileInput');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                showAlert('Please select a file first', 'error');
+                return;
+            }
+
+            // Check merge mode
+            const mergeCheckbox = document.getElementById('mergeMode');
+            const mergeMode = mergeCheckbox.checked;
+
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('merge_mode', mergeMode.toString());
+
+            // If merging, send existing data
+            if (mergeMode) {
+                formData.append('existing_transactions', JSON.stringify(transactions));
+                formData.append('existing_corrections', JSON.stringify(corrections));
+            }
+
+            // Show loading
+            document.getElementById('loadingIndicator').classList.add('active');
+            document.getElementById('tableContainer').classList.remove('active');
+            document.getElementById('uploadBtn').disabled = true;
+
+            try {
+                const response = await fetch(`${API_URL}/upload`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Upload failed');
+                }
+
+                const data = await response.json();
+                transactions = data.transactions;
+
+                // Attach original index to each transaction for compatibility
+                transactions.forEach((tx, index) => {
+                    Object.defineProperty(tx, '_originalIndex', {
+                        value: index,
+                        enumerable: false,
+                        writable: false,
+                        configurable: true
+                    });
+                });
+
+                // Restore corrections if merging
+                if (mergeMode && data.restored_corrections) {
+                    corrections = data.restored_corrections;
+                    console.log(`Restored ${Object.keys(corrections).length} corrections`);
+                } else {
+                    corrections = {};
+                }
+
+                // Show merge-specific success message
+                if (mergeMode && data.merge_info) {
+                    const info = data.merge_info;
+                    showAlert(
+                        `Merged successfully! Added ${info.new_count} new transactions, ` +
+                        `skipped ${info.duplicate_count} duplicates. Total: ${info.total_count}.`,
+                        'success'
+                    );
+                } else {
+                    showAlert(`Successfully classified ${transactions.length} transactions`, 'success');
+                }
+
+                // Reset filters only in replace mode
+                if (!mergeMode) {
+                    filters = {
+                        classification: 'all',
+                        startDate: null,
+                        endDate: null,
+                        searchTerm: ''
+                    };
+                    document.getElementById('startDate').value = '';
+                    document.getElementById('endDate').value = '';
+                    document.getElementById('searchBeneficiary').value = '';
+
+                    // Reset classification filter buttons
+                    document.querySelectorAll('.filter-group .segmented-control button').forEach(btn => {
+                        btn.classList.remove('active');
+                        btn.setAttribute('aria-checked', 'false');
+                    });
+                    const firstButton = document.querySelector('.filter-group .segmented-control button');
+                    firstButton.classList.add('active');
+                    firstButton.setAttribute('aria-checked', 'true');
+                }
+
+                renderTable();
+                updateTotals();
+
+                document.getElementById('tableContainer').classList.add('active');
+                document.getElementById('filterSection').classList.add('active');
+                document.getElementById('actionButtonsGroup').classList.add('active');
+
+                // Hide header and upload section after successful upload
+                document.querySelector('header').classList.add('hidden');
+                document.querySelector('.upload-section').classList.add('hidden');
+
+                updateActiveFiltersDisplay();
+
+                // Enable merge checkbox for future uploads
+                mergeCheckbox.disabled = false;
+                mergeCheckbox.parentElement.classList.add('enabled');
+
+            } catch (error) {
+                showAlert(`Error: ${error.message}`, 'error');
+            } finally {
+                document.getElementById('loadingIndicator').classList.remove('active');
+                document.getElementById('uploadBtn').disabled = false;
+            }
+        }
+
+        function groupTransactionsByMonth(transactions) {
+            const monthGroups = {};
+
+            transactions.forEach((tx, index) => {
+                if (!tx.date) return; // Skip transactions without dates
+
+                // Parse YYYY-MM-DD format
+                const [year, month] = tx.date.split('-');
+                const monthKey = `${year}-${month}`;
+
+                if (!monthGroups[monthKey]) {
+                    monthGroups[monthKey] = {
+                        monthName: getMonthName(month, year),
+                        transactions: []
+                    };
+                }
+
+                monthGroups[monthKey].transactions.push({
+                    transaction: tx,
+                    originalIndex: tx._originalIndex  // FIXED: Use original index from transaction
+                });
+            });
+
+            // Sort months newest first
+            return Object.keys(monthGroups)
+                .sort((a, b) => b.localeCompare(a))
+                .map(key => monthGroups[key]);
+        }
+
+        function getMonthName(month, year) {
+            const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
+                               'July', 'August', 'September', 'October', 'November', 'December'];
+            return `${monthNames[parseInt(month) - 1]} ${year}`;
+        }
+
+        function formatDate(dateString) {
+            // Parse YYYY-MM-DD format
+            const date = new Date(dateString);
+
+            // Get day of week (short format)
+            const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            const dayOfWeek = dayNames[date.getDay()];
+
+            // Get day number
+            const day = date.getDate();
+
+            // Get month (short format)
+            const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                               'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const month = monthNames[date.getMonth()];
+
+            // Get year
+            const year = date.getFullYear();
+
+            return `${dayOfWeek} ${day} ${month} ${year}`;
+        }
+
+        function formatNumber(number) {
+            // Add thousand separators to numbers
+            return number.toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function calculateMonthSubtotals(monthGroup, corrections) {
+            let familyCount = 0, personalCount = 0;
+            let familyTotal = 0, personalTotal = 0;
+
+            monthGroup.transactions.forEach(({ transaction: tx, originalIndex: index }) => {
+                const currentClass = corrections[tx.transaction_id] || tx.predicted_class;
+                const amount = Math.abs(tx.amount);
+
+                if (currentClass === 'family') {
+                    familyCount++;
+                    familyTotal += amount;
+                } else if (currentClass === 'personal') {
+                    personalCount++;
+                    personalTotal += amount;
+                }
+                // Excluded transactions: skip counting (don't add to either total)
+            });
+
+            return {
+                familyCount,
+                familyTotal: familyTotal.toFixed(2),
+                personalCount,
+                personalTotal: personalTotal.toFixed(2),
+                totalCount: monthGroup.transactions.length
+            };
+        }
+
+        function getFilteredTransactions() {
+            return transactions.filter((tx, index) => {
+                // INCOME FILTER: Exclude all income (positive amounts)
+                // Business rule: Only expenses (negative/zero amounts) should be displayed
+                // This affects: table display, totals, month subtotals, and CSV export
+                if (tx.amount > 0) {
+                    return false;
+                }
+
+                // Search filter (beneficiary/merchant name)
+                if (filters.searchTerm) {
+                    const searchLower = filters.searchTerm.toLowerCase();
+                    const merchantLower = tx.merchant.toLowerCase();
+                    if (!merchantLower.includes(searchLower)) {
+                        return false;
+                    }
+                }
+
+                // Classification filter
+                if (filters.classification !== 'all') {
+                    const currentClass = corrections[tx.transaction_id] || tx.predicted_class;
+                    if (currentClass !== filters.classification) {
+                        return false;
+                    }
+                }
+
+                // Date range filter
+                if (filters.startDate || filters.endDate) {
+                    const txDate = new Date(tx.date);
+
+                    if (filters.startDate) {
+                        const startDate = new Date(filters.startDate);
+                        if (txDate < startDate) {
+                            return false;
+                        }
+                    }
+
+                    if (filters.endDate) {
+                        const endDate = new Date(filters.endDate);
+                        // Set to end of day
+                        endDate.setHours(23, 59, 59, 999);
+                        if (txDate > endDate) {
+                            return false;
+                        }
+                    }
+                }
+
+                return true;
+            });
+        }
+
+        /**
+         * Calculate totals for all classifications ignoring the classification filter.
+         * Respects: date range, search term, income exclusion
+         * Ignores: classification filter
+         *
+         * @returns {Object} { personal: number, family: number, excluded: number, grand: number }
+         */
+        function calculateAllClassificationTotals() {
+            let personalTotal = 0;
+            let personalCount = 0;
+            let familyTotal = 0;
+            let familyCount = 0;
+            let excludedTotal = 0;
+            let excludedCount = 0;
+
+            transactions.forEach((tx, index) => {
+                // INCOME FILTER: Skip positive amounts (expenses only)
+                if (tx.amount > 0) {
+                    return;
+                }
+
+                // DATE RANGE FILTER
+                if (filters.startDate || filters.endDate) {
+                    const txDate = new Date(tx.date);
+
+                    if (filters.startDate) {
+                        const startDate = new Date(filters.startDate);
+                        if (txDate < startDate) {
+                            return;
+                        }
+                    }
+
+                    if (filters.endDate) {
+                        const endDate = new Date(filters.endDate);
+                        endDate.setHours(23, 59, 59, 999);
+                        if (txDate > endDate) {
+                            return;
+                        }
+                    }
+                }
+
+                // SEARCH FILTER
+                if (filters.searchTerm) {
+                    const searchLower = filters.searchTerm.toLowerCase();
+                    const merchantLower = tx.merchant.toLowerCase();
+                    if (!merchantLower.includes(searchLower)) {
+                        return;
+                    }
+                }
+
+                // Calculate totals by classification (DO NOT filter by classification)
+                const currentClass = corrections[tx.transaction_id] || tx.predicted_class;
+                const amount = Math.abs(tx.amount);
+
+                if (currentClass === 'personal') {
+                    personalTotal += amount;
+                    personalCount++;
+                } else if (currentClass === 'family') {
+                    familyTotal += amount;
+                    familyCount++;
+                } else if (currentClass === 'exclude') {
+                    excludedTotal += amount;
+                    excludedCount++;
+                }
+            });
+
+            const grandTotal = personalTotal + familyTotal + excludedTotal;
+            const grandCount = personalCount + familyCount + excludedCount;
+
+            return {
+                personal: personalTotal,
+                personalCount: personalCount,
+                family: familyTotal,
+                familyCount: familyCount,
+                excluded: excludedTotal,
+                excludedCount: excludedCount,
+                grand: grandTotal,
+                grandCount: grandCount
+            };
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            const filteredTransactions = getFilteredTransactions();
+
+            if (filteredTransactions.length === 0) {
+                const row = document.createElement('tr');
+                const hasIncome = transactions.some(tx => tx.amount > 0);
+                const hasOnlyIncome = hasIncome && transactions.length > 0 && transactions.every(tx => tx.amount > 0);
+
+                const message = hasOnlyIncome
+                    ? "No expense transactions found. All transactions in this file are income (positive amounts)."
+                    : "No transactions match the current filters. Try adjusting your filter criteria.";
+
+                row.innerHTML = `
+                    <td colspan="6" style="text-align: center; padding: 40px; color: #666;">
+                        ${message}
+                    </td>
+                `;
+                tbody.appendChild(row);
+                return;
+            }
+
+            const monthGroups = groupTransactionsByMonth(filteredTransactions);
+
+            monthGroups.forEach(monthGroup => {
+                const subtotals = calculateMonthSubtotals(monthGroup, corrections);
+
+                // Month header row
+                const headerRow = document.createElement('tr');
+                headerRow.classList.add('month-header-row');
+                headerRow.innerHTML = `
+                    <td colspan="6" class="month-header">
+                        <div class="month-header-content">
+                            <div class="month-title">${monthGroup.monthName}</div>
+                            <div class="month-stats">
+                                <span class="month-stat"><strong>${subtotals.totalCount}</strong> transactions</span>
+                                <span class="month-stat-divider">|</span>
+                                <span class="family-stat">Family: <strong>${subtotals.familyCount}</strong> (€${formatNumber(parseFloat(subtotals.familyTotal))})</span>
+                                <span class="month-stat-divider">|</span>
+                                <span class="personal-stat">Personal: <strong>${subtotals.personalCount}</strong> (€${formatNumber(parseFloat(subtotals.personalTotal))})</span>
+                            </div>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(headerRow);
+
+                // Transaction rows
+                monthGroup.transactions.forEach(({ transaction: tx, originalIndex: index }) => {
+                    const row = document.createElement('tr');
+
+                    if (tx.confidence < 0.7) {
+                        row.classList.add('low-confidence');
+                    }
+
+                    const currentClass = corrections[tx.transaction_id] || tx.predicted_class;
+
+                    // Add excluded-row class for visual styling
+                    if (currentClass === 'exclude') {
+                        row.classList.add('excluded-row');
+                    }
+
+                    // Make row clickable - add data attribute for modal
+                    row.setAttribute('data-transaction-index', index);
+
+                    row.innerHTML = `
+                        <td>${formatDate(tx.date)}</td>
+                        <td class="${tx.amount < 0 ? 'amount-negative' : 'amount-positive'}">
+                            €${formatNumber(Math.abs(tx.amount))}
+                        </td>
+                        <td><div class="beneficiary-name">${tx.merchant}</div></td>
+                        <td><span class="transaction-type">${tx.transaction_type}</span></td>
+                        <td>
+                            <div class="segmented-control classification-toggle" data-type="classification">
+                                <button class="${currentClass === 'family' ? 'active' : ''}"
+                                        data-value="family"
+                                        onclick="event.stopPropagation(); toggleClassification(${index}, 'family')">Family</button>
+                                <button class="${currentClass === 'personal' ? 'active' : ''}"
+                                        data-value="personal"
+                                        onclick="event.stopPropagation(); toggleClassification(${index}, 'personal')">Personal</button>
+                                <button class="${currentClass === 'exclude' ? 'active' : ''}"
+                                        data-value="exclude"
+                                        onclick="event.stopPropagation(); toggleClassification(${index}, 'exclude')">Exclude</button>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="confidence-indicator">
+                                <div class="confidence-bar">
+                                    <div class="confidence-fill ${tx.confidence < 0.5 ? 'low' : tx.confidence < 0.7 ? 'medium' : ''}"
+                                         style="width: ${tx.confidence * 100}%"></div>
+                                </div>
+                                <div class="confidence-text">${(tx.confidence * 100).toFixed(0)}%</div>
+                            </div>
+                        </td>
+                    `;
+
+                    // Click handler for row (opens modal)
+                    row.addEventListener('click', function() {
+                        openModal(index);
+                    });
+
+                    tbody.appendChild(row);
+                });
+            });
+        }
+
+        function toggleClassification(index, newClass) {
+            const tx = transactions[index];
+
+            // Use transaction_id instead of index for corrections
+            const txId = tx.transaction_id;
+
+            // Store correction if different from prediction
+            if (newClass !== tx.predicted_class) {
+                corrections[txId] = newClass;
+            } else {
+                delete corrections[txId];
+            }
+
+            // Update totals
+            updateTotals();
+
+            // Re-render table
+            renderTable();
+
+            // Update retrain button
+            const retrainBtn = document.getElementById('retrainBtn');
+            const correctionCount = Object.keys(corrections).length;
+            if (correctionCount > 0) {
+                retrainBtn.textContent = `🔄 Retrain Model with ${correctionCount} Correction${correctionCount > 1 ? 's' : ''}`;
+            } else {
+                retrainBtn.textContent = '🔄 Retrain Model with Corrections';
+            }
+        }
+
+        // ============================================
+        // TRANSACTION DETAIL MODAL FUNCTIONS
+        // ============================================
+
+        let currentModalIndex = null; // Track which transaction's modal is open
+
+        /**
+         * Opens the transaction detail modal and populates it with transaction data
+         * @param {number} index - The original index of the transaction in the transactions array
+         */
+        function openModal(index) {
+            const tx = transactions[index];
+            if (!tx) return;
+
+            currentModalIndex = index;
+            const currentClass = corrections[tx.transaction_id] || tx.predicted_class;
+
+            // Populate modal fields
+            document.getElementById('modal-date').textContent = formatDate(tx.date);
+
+            const amountValue = Math.abs(tx.amount);
+            const amountElement = document.getElementById('modal-amount');
+            amountElement.textContent = `€${formatNumber(amountValue)}`;
+            amountElement.className = `detail-value ${tx.amount < 0 ? 'amount-negative' : 'amount-positive'}`;
+
+            document.getElementById('modal-beneficiary').textContent = tx.merchant;
+            document.getElementById('modal-type').innerHTML = `<span class="transaction-type">${tx.transaction_type}</span>`;
+
+            // Display the full description (not shown in table!)
+            document.getElementById('modal-description').textContent = tx.description || 'No description available';
+
+            // Set confidence indicator
+            const confidenceFill = document.getElementById('modal-confidence-fill');
+            const confidenceText = document.getElementById('modal-confidence-text');
+            const confidencePercent = (tx.confidence * 100).toFixed(0);
+
+            confidenceFill.style.width = `${tx.confidence * 100}%`;
+            confidenceFill.className = `confidence-fill ${tx.confidence < 0.5 ? 'low' : tx.confidence < 0.7 ? 'medium' : ''}`;
+            confidenceText.textContent = `${confidencePercent}%`;
+
+            // Create classification toggle buttons
+            const toggleContainer = document.getElementById('modal-classification-toggle');
+            toggleContainer.className = 'segmented-control';
+            toggleContainer.setAttribute('data-type', 'classification');
+            toggleContainer.innerHTML = `
+                <button class="${currentClass === 'family' ? 'active' : ''}"
+                        data-value="family"
+                        onclick="toggleClassificationInModal('family')">Family</button>
+                <button class="${currentClass === 'personal' ? 'active' : ''}"
+                        data-value="personal"
+                        onclick="toggleClassificationInModal('personal')">Personal</button>
+                <button class="${currentClass === 'exclude' ? 'active' : ''}"
+                        data-value="exclude"
+                        onclick="toggleClassificationInModal('exclude')">Exclude</button>
+            `;
+
+            // Update similar transaction count
+            updateSimilarCount();
+
+            // Show modal
+            const modal = document.getElementById('transactionModal');
+            modal.style.display = 'flex';
+
+            // Focus modal for accessibility
+            setTimeout(() => {
+                modal.focus();
+            }, 100);
+
+            // Prevent body scroll when modal is open
+            document.body.style.overflow = 'hidden';
+        }
+
+        /**
+         * Closes the transaction detail modal
+         * @param {Event} event - Optional event object (for backdrop clicks)
+         */
+        function closeModal(event) {
+            // If event exists and has a target, check if click was on backdrop
+            if (event && event.target !== event.currentTarget && event.type === 'click') {
+                return; // Click was inside modal content, don't close
+            }
+
+            const modal = document.getElementById('transactionModal');
+            modal.style.display = 'none';
+            currentModalIndex = null;
+
+            // Restore body scroll
+            document.body.style.overflow = '';
+        }
+
+        /**
+         * Toggles classification within the modal and updates both modal and table
+         * @param {string} newClass - The new classification ('family' or 'personal')
+         */
+        function toggleClassificationInModal(newClass) {
+            if (currentModalIndex === null) return;
+
+            // Use existing toggleClassification function (reuses all logic)
+            toggleClassification(currentModalIndex, newClass);
+
+            // Update modal button states
+            const buttons = document.querySelectorAll('#modal-classification-toggle button');
+            buttons.forEach(btn => {
+                btn.classList.remove('active');
+            });
+
+            const tx = transactions[currentModalIndex];
+            const currentClass = corrections[tx.transaction_id] || tx.predicted_class;
+            if (currentClass === 'family') {
+                buttons[0].classList.add('active');
+            } else if (currentClass === 'personal') {
+                buttons[1].classList.add('active');
+            } else if (currentClass === 'exclude') {
+                buttons[2].classList.add('active');
+            }
+        }
+
+        /**
+         * Finds similar transactions based on same merchant
+         * @param {number} index - The original index of the reference transaction
+         * @returns {Array} Array of indices of similar transactions (excluding the reference transaction)
+         */
+        function findSimilarTransactions(index) {
+            const referenceTx = transactions[index];
+            if (!referenceTx) return [];
+
+            const similarIndices = [];
+            const referenceBeneficiary = referenceTx.merchant.toLowerCase().trim();
+
+            transactions.forEach((tx, idx) => {
+                // Skip the reference transaction itself
+                if (idx === index) return;
+
+                // Skip income (already filtered out from view, but be safe)
+                if (tx.amount > 0) return;
+
+                // Match on same beneficiary
+                const txBeneficiary = tx.merchant.toLowerCase().trim();
+                if (txBeneficiary === referenceBeneficiary) {
+                    similarIndices.push(idx);
+                }
+            });
+
+            return similarIndices;
+        }
+
+        /**
+         * Updates the similar transaction count in the modal
+         */
+        function updateSimilarCount() {
+            if (currentModalIndex === null) return;
+
+            const similarIndices = findSimilarTransactions(currentModalIndex);
+            const countBadge = document.getElementById('modal-similar-count');
+            const propagateBtn = document.getElementById('modal-propagate-btn');
+
+            countBadge.textContent = similarIndices.length;
+
+            // Disable button if no similar transactions found
+            if (similarIndices.length === 0) {
+                propagateBtn.disabled = true;
+            } else {
+                propagateBtn.disabled = false;
+            }
+        }
+
+        /**
+         * Propagates the current classification to all similar transactions
+         */
+        function propagateClassification() {
+            if (currentModalIndex === null) return;
+
+            const currentTx = transactions[currentModalIndex];
+            const currentClass = corrections[currentTx.transaction_id] || currentTx.predicted_class;
+            const similarIndices = findSimilarTransactions(currentModalIndex);
+
+            if (similarIndices.length === 0) {
+                return; // Nothing to propagate
+            }
+
+            // Confirm with user
+            const beneficiaryName = currentTx.merchant;
+            const confirmMsg = `This will update ${similarIndices.length} transaction${similarIndices.length > 1 ? 's' : ''} from "${beneficiaryName}" to "${currentClass}".\n\nDo you want to continue?`;
+
+            if (!confirm(confirmMsg)) {
+                return; // User cancelled
+            }
+
+            // Apply classification to all similar transactions
+            similarIndices.forEach(idx => {
+                const tx = transactions[idx];
+                corrections[tx.transaction_id] = currentClass;
+            });
+
+            // Update the UI
+            renderTable();
+            updateTotals();
+
+            // Show success message
+            alert(`Successfully updated ${similarIndices.length} transaction${similarIndices.length > 1 ? 's' : ''} to "${currentClass}".`);
+
+            // Update the count (should now be 0 since all similar are now classified)
+            updateSimilarCount();
+        }
+
+        /**
+         * Handle keyboard events for modal (ESC to close)
+         */
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape' && currentModalIndex !== null) {
+                closeModal();
+            }
+        });
+
+        function updateTotals() {
+            // Calculate totals across all classifications (ignoring classification filter)
+            const totals = calculateAllClassificationTotals();
+
+            // Update all four total displays
+            document.getElementById('personalTotal').textContent = formatNumber(totals.personal);
+            document.getElementById('personalCount').textContent = totals.personalCount;
+            document.getElementById('familyTotal').textContent = formatNumber(totals.family);
+            document.getElementById('familyCount').textContent = totals.familyCount;
+            document.getElementById('excludedTotal').textContent = formatNumber(totals.excluded);
+            document.getElementById('excludedCount').textContent = totals.excludedCount;
+            document.getElementById('grandTotal').textContent = formatNumber(totals.grand);
+            document.getElementById('grandCount').textContent = totals.grandCount;
+
+            updateExportButtonText();
+        }
+
+        /**
+         * Updates export button text based on current classification filter
+         * Called whenever filters change to keep button text in sync
+         */
+        function updateExportButtonText() {
+            const exportBtn = document.querySelector('button[onclick*="export"]');
+            if (!exportBtn) return;
+
+            const filterTextMap = {
+                'all': 'Export All Transactions (Excel)',
+                'family': 'Export Family Transactions (Excel)',
+                'personal': 'Export Personal Transactions (Excel)',
+                'exclude': 'Export Excluded Transactions (Excel)'
+            };
+
+            const buttonText = filterTextMap[filters.classification] || 'Export Transactions (Excel)';
+            exportBtn.textContent = `📥 ${buttonText}`;
+        }
+
+        function setClassificationFilter(classification) {
+            filters.classification = classification;
+
+            // Update button states
+            document.querySelectorAll('.filter-group .segmented-control button').forEach(btn => {
+                btn.classList.remove('active');
+                btn.setAttribute('aria-checked', 'false');
+            });
+            event.target.classList.add('active');
+            event.target.setAttribute('aria-checked', 'true');
+
+            applyFilters();
+        }
+
+        function applyFilters() {
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+
+            filters.startDate = startDate || null;
+            filters.endDate = endDate || null;
+
+            renderTable();
+            updateTotals();
+            updateActiveFiltersDisplay();
+        }
+
+        function clearFilters() {
+            filters = {
+                classification: 'all',
+                startDate: null,
+                endDate: null,
+                searchTerm: ''
+            };
+
+            // Reset date inputs
+            document.getElementById('startDate').value = '';
+            document.getElementById('endDate').value = '';
+
+            // Reset search input
+            document.getElementById('searchBeneficiary').value = '';
+
+            // Reset classification filter buttons
+            document.querySelectorAll('.filter-group .segmented-control button').forEach(btn => {
+                btn.classList.remove('active');
+                btn.setAttribute('aria-checked', 'false');
+            });
+            const firstButton = document.querySelector('.filter-group .segmented-control button');
+            firstButton.classList.add('active');
+            firstButton.setAttribute('aria-checked', 'true');
+
+            renderTable();
+            updateTotals();
+            updateActiveFiltersDisplay();
+        }
+
+        function updateActiveFiltersDisplay() {
+            const activeFiltersDiv = document.getElementById('activeFilters');
+            const activeFilters = [];
+
+            if (filters.searchTerm) {
+                activeFilters.push(`Search: <strong>"${filters.searchTerm}"</strong>`);
+            }
+
+            if (filters.classification !== 'all') {
+                activeFilters.push(`Classification: <strong>${filters.classification.charAt(0).toUpperCase() + filters.classification.slice(1)}</strong>`);
+            }
+
+            if (filters.startDate || filters.endDate) {
+                let dateRange = 'Date Range: ';
+                if (filters.startDate && filters.endDate) {
+                    dateRange += `<strong>${formatDate(filters.startDate)}</strong> to <strong>${formatDate(filters.endDate)}</strong>`;
+                } else if (filters.startDate) {
+                    dateRange += `From <strong>${formatDate(filters.startDate)}</strong>`;
+                } else {
+                    dateRange += `Until <strong>${formatDate(filters.endDate)}</strong>`;
+                }
+                activeFilters.push(dateRange);
+            }
+
+            if (activeFilters.length > 0) {
+                activeFiltersDiv.innerHTML = `<strong>Active Filters:</strong> ${activeFilters.join(' | ')}`;
+                activeFiltersDiv.classList.add('show');
+            } else {
+                activeFiltersDiv.classList.remove('show');
+            }
+        }
+
+        async function retrainModel() {
+            const correctionCount = Object.keys(corrections).length;
+
+            if (correctionCount < 15) {
+                showAlert('Please make at least 15 corrections before retraining (recommended: 5+ per class)', 'error');
+                return;
+            }
+
+            // Prepare corrections data
+            const correctionsData = [];
+            Object.entries(corrections).forEach(([txId, correctedClass]) => {
+                // Find transaction by transaction_id
+                const tx = transactions.find(t => t.transaction_id === txId);
+                if (tx) {
+                    correctionsData.push({
+                        ...tx,
+                        corrected_class: correctedClass
+                    });
+                }
+            });
+
+            document.getElementById('retrainBtn').disabled = true;
+            document.getElementById('retrainBtn').textContent = 'Retraining...';
+
+            try {
+                // Retrain model
+                const response = await fetch(`${API_URL}/retrain`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        corrections: correctionsData
+                    })
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Retrain failed');
+                }
+
+                const result = await response.json();
+
+                // Reclassify all transactions
+                await reclassifyTransactions();
+
+                showAlert(`Model retrained successfully! New accuracy: ${(result.metrics.accuracy * 100).toFixed(1)}%`, 'success');
+
+                // Reset corrections
+                corrections = {};
+                document.getElementById('retrainBtn').textContent = '🔄 Retrain Model with Corrections';
+
+            } catch (error) {
+                showAlert(`Error: ${error.message}`, 'error');
+            } finally {
+                document.getElementById('retrainBtn').disabled = false;
+            }
+        }
+
+        async function reclassifyTransactions() {
+            try {
+                const response = await fetch(`${API_URL}/reclassify`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        transactions: transactions
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Reclassification failed');
+                }
+
+                const data = await response.json();
+                transactions = data.transactions;
+
+                // BUGFIX: Re-attach original indices after reclassification
+                // The transactions array is replaced, so we need to re-establish indices
+                transactions.forEach((tx, index) => {
+                    Object.defineProperty(tx, '_originalIndex', {
+                        value: index,
+                        enumerable: false,
+                        writable: false,
+                        configurable: true
+                    });
+                });
+
+                renderTable();
+                updateTotals();
+
+            } catch (error) {
+                console.error('Reclassification error:', error);
+            }
+        }
+
+        function exportTransactions() {
+            // Leverage existing filter infrastructure - respects all active filters
+            const filteredTransactions = getFilteredTransactions();
+
+            // Handle empty result case
+            if (filteredTransactions.length === 0) {
+                const filterName = filters.classification === 'all'
+                    ? 'matching current filters'
+                    : filters.classification;
+                showAlert(`No ${filterName} transactions to export`, 'error');
+                return;
+            }
+
+            // Determine if we need classification column
+            // Only include when viewing "All" so users can see which is which
+            const includeClassification = filters.classification === 'all';
+
+            // Build headers dynamically based on filter state
+            const headers = ['Date', 'Amount', 'Beneficiary', 'Type'];
+            if (includeClassification) {
+                headers.push('Classification');
+            }
+            headers.push('Description');
+
+            // Build data rows from filtered transactions
+            const rows = filteredTransactions.map((tx) => {
+                // Use transaction_id to get user corrections
+                const currentClass = corrections[tx.transaction_id] || tx.predicted_class;
+
+                // Build base row
+                const row = [
+                    tx.date,
+                    Math.abs(tx.amount).toFixed(2),
+                    tx.merchant,
+                    tx.transaction_type
+                ];
+
+                // Add classification if viewing "All"
+                if (includeClassification) {
+                    // Capitalize first letter for readability
+                    row.push(currentClass.charAt(0).toUpperCase() + currentClass.slice(1));
+                }
+
+                // Add description last
+                row.push(tx.description);
+
+                return row;
+            });
+
+            // Create Excel worksheet using SheetJS
+            const worksheetData = [headers, ...rows];
+            const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
+
+            // Auto-size columns for better readability
+            const columnWidths = headers.map((header, i) => {
+                const maxWidth = Math.max(
+                    header.length,
+                    ...rows.map(row => String(row[i] || '').length)
+                );
+                return { wch: Math.min(maxWidth + 2, 50) }; // Cap at 50 characters
+            });
+            worksheet['!cols'] = columnWidths;
+
+            // Create workbook and add worksheet
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Transactions');
+
+            // Generate intelligent filename based on filter state
+            const today = new Date().toISOString().split('T')[0];
+            const filterSuffix = filters.classification === 'all' ? 'all' : filters.classification;
+            const filename = `${filterSuffix}_transactions_${today}.xlsx`;
+
+            // Download Excel file
+            XLSX.writeFile(workbook, filename);
+
+            // Show success message with context
+            const filterName = filters.classification === 'all' ? '' : `${filters.classification} `;
+            showAlert(`Exported ${filteredTransactions.length} ${filterName}transactions`, 'success');
+        }
+    </script>
+</body>
+</html>
